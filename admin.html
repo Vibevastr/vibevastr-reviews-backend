@@ -1,75 +1,507 @@
-<!DOCTYPE html>
-<html>
-<head>
-  <title>VibeVastr Review Moderation</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 30px auto; padding: 0 16px; background: #f4f4f5; }
-    .card { background: #fff; padding: 18px; border-radius: 10px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-    .badge { padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; }
-    .pending { background: #fef08a; color: #854d0e; }
-    .approved { background: #dcfce7; color: #166534; }
-    button { padding: 6px 12px; border-radius: 6px; border: 1px solid #ccc; cursor: pointer; margin-right: 6px; margin-top: 6px; }
-    .btn-approve { background: #111; color: #fff; border-color: #111; }
-    .btn-del { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
-    img { width: 60px; height: 60px; object-fit: cover; border-radius: 6px; margin-right: 6px; }
-  </style>
-</head>
-<body>
-  <h2>VibeVastr Reviews Admin</h2>
-  <div id="auth">
-    <input type="password" id="pwd" placeholder="Enter Admin Password" style="padding:8px;">
-    <button onclick="loadAdmin()">Login</button>
-  </div>
-  <div id="list" style="margin-top:20px;"></div>
+{% comment %}
+  VibeVastr Reviews v2.1
+{% endcomment %}
 
-  <script>
-    let pass = '';
-    async function loadAdmin() {
-      pass = document.getElementById('pwd').value || pass;
-      const res = await fetch('/api/admin/reviews', { headers: { 'x-admin-password': pass } });
-      if (!res.ok) return alert('Wrong password');
-      document.getElementById('auth').style.display = 'none';
-      const { reviews } = await res.json();
+<section class="vv-reviews" id="vv-reviews-{{ section.id }}"
+  data-api="{{ section.settings.api_url | escape }}"
+  data-product-id="{{ product.id }}"
+  data-product-title="{{ product.title | escape }}"
+  data-product-handle="{{ product.handle | escape }}">
+
+  {% if section.settings.show_summary %}
+    <div class="vv-summary" role="button" tabindex="0" aria-label="Jump to reviews">
+      <span class="vv-summary-stars" data-summary-stars>★★★★★</span>
+      <span class="vv-summary-rating" data-summary-rating>—</span>
+      <span class="vv-summary-text" data-summary-count>Product reviews (0)</span>
+    </div>
+  {% endif %}
+
+  <div class="vv-header">
+    <h2>{{ section.settings.heading | escape }}</h2>
+    
+    <div class="vv-overview">
+      <div class="vv-score-box">
+        <div class="vv-big-score" data-big-score>0.0</div>
+        <div class="vv-big-stars" data-big-stars>☆☆☆☆☆</div>
+        <div class="vv-total-label" data-total-label>Based on 0 reviews</div>
+      </div>
+
+      <div class="vv-bars" data-rating-bars>
+        {% for i in (1..5) reversed %}
+          <div class="vv-bar-row">
+            <span class="vv-bar-label">{{ i }} ★</span>
+            <div class="vv-bar-track"><div class="vv-bar-fill" data-bar="{{ i }}" style="width: 0%"></div></div>
+            <span class="vv-bar-count" data-bar-count="{{ i }}">0</span>
+          </div>
+        {% endfor %}
+      </div>
+
+      <div class="vv-cta-box">
+        <button class="vv-write" type="button" data-write>Write a Review</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="vv-tabs" role="tablist">
+    <button class="vv-tab is-active" type="button" role="tab" aria-selected="true" data-tab="product">
+      Product Reviews (<span data-product-count>0</span>)
+    </button>
+    <button class="vv-tab" type="button" role="tab" aria-selected="false" data-tab="store">
+      Store Reviews (<span data-store-count>0</span>)
+    </button>
+  </div>
+
+  <div class="vv-toolbar">
+    <label class="vv-sort-label">Sort by
+      <select data-sort>
+        <option value="newest">Most Recent</option>
+        <option value="highest">Highest Rating</option>
+        <option value="lowest">Lowest Rating</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="vv-panel" data-panel="product">
+    <div class="vv-list" data-product-list>
+      <p class="vv-empty">No approved product reviews yet. Be the first to review this product.</p>
+    </div>
+  </div>
+
+  <div class="vv-panel" data-panel="store" hidden>
+    <div class="vv-list" data-store-list>
+      <p class="vv-empty">No store reviews yet.</p>
+    </div>
+  </div>
+
+  <dialog class="vv-dialog" data-dialog>
+    <form class="vv-form" data-review-form>
+      <button class="vv-close" type="button" data-close aria-label="Close">×</button>
+      <h3>Write your review</h3>
+
+      <label>Review type
+        <select name="type" required>
+          <option value="product" selected>Product Review ({{ product.title | escape }})</option>
+          <option value="store">Store Review (Overall VibeVastr Experience)</option>
+        </select>
+      </label>
       
-      if (!reviews.length) {
-        document.getElementById('list').innerHTML = '<p>No reviews submitted yet.</p>';
+      <label>Rating
+        <select name="rating" required>
+          <option value="">Choose rating</option>
+          <option value="5">★★★★★ — Excellent</option>
+          <option value="4">★★★★☆ — Good</option>
+          <option value="3">★★★☆☆ — Average</option>
+          <option value="2">★★☆☆☆ — Poor</option>
+          <option value="1">★☆☆☆☆ — Very poor</option>
+        </select>
+      </label>
+
+      <label>Review title
+        <input name="title" placeholder="e.g. Amazing fabric & oversized fit!" maxlength="120" required>
+      </label>
+
+      <label>Review content
+        <textarea name="body" rows="4" placeholder="Share details about sizing, comfort, and quality..." maxlength="3000" required></textarea>
+      </label>
+
+      <div class="vv-form-row">
+        <label>Display name
+          <input name="customerName" placeholder="Your name" maxlength="80" required>
+        </label>
+        <label>Email address
+          <input name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+        </label>
+      </div>
+
+      <label>Add photos (optional)
+        <input name="photos" type="file" accept="image/*" multiple>
+      </label>
+      <small class="vv-hint">Maximum 3 photos, 5 MB each. Reviews appear after moderation.</small>
+      
+      <p class="vv-message" data-message aria-live="polite"></p>
+      <button class="vv-submit" type="submit">Submit Review</button>
+    </form>
+  </dialog>
+
+  <dialog class="vv-lightbox" data-lightbox>
+    <button class="vv-close vv-lb-close" type="button" data-lb-close aria-label="Close">×</button>
+    <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Review photo" width="800" height="800" data-lb-img>
+  </dialog>
+</section>
+
+{% stylesheet %}
+.vv-reviews {
+  --vv-ink: #EFECEC;
+  --vv-muted: #b8b8b8;
+  --vv-line: #444444;
+  --vv-bg: #000000;
+  --vv-accent: #FF0000;
+  --vv-verified: #15803d;
+  color: var(--vv-ink);
+  background: #000000;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 56px max(20px, calc((100% - 1240px) / 2));
+}
+.vv-reviews .vv-summary {
+  display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
+  font-size: 14px; padding: 6px 12px; border-radius: 99px; background: var(--vv-bg); border: 1px solid var(--vv-line);
+}
+.vv-reviews .vv-summary-stars { letter-spacing: 2px; color: var(--vv-accent); }
+.vv-reviews h2 { font-family: Georgia, serif; font-size: clamp(28px, 4vw, 42px); margin: 24px 0; color: var(--vv-ink); }
+.vv-reviews .vv-overview {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 32px; align-items: center;
+  background: var(--vv-bg); border: 1px solid var(--vv-line); border-radius: 14px; padding: 24px 28px;
+}
+.vv-reviews .vv-score-box { text-align: center; min-width: 120px; }
+.vv-reviews .vv-big-score { font-size: 42px; font-weight: 700; line-height: 1; }
+.vv-reviews .vv-big-stars { letter-spacing: 2px; margin: 8px 0 4px; font-size: 16px; color: var(--vv-accent); }
+.vv-reviews .vv-total-label { font-size: 12px; color: var(--vv-muted); }
+.vv-reviews .vv-bars { display: grid; gap: 6px; max-width: 360px; }
+.vv-reviews .vv-bar-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.vv-reviews .vv-bar-label { width: 32px; color: var(--vv-muted); }
+.vv-reviews .vv-bar-track { flex: 1; height: 8px; background: #444444; border-radius: 99px; overflow: hidden; }
+.vv-reviews .vv-bar-fill { height: 100%; background: var(--vv-accent); border-radius: 99px; transition: width 0.3s ease; }
+.vv-reviews .vv-bar-count { width: 24px; text-align: right; color: var(--vv-muted); }
+.vv-reviews .vv-tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--vv-line); margin-top: 32px; }
+.vv-reviews .vv-tab {
+  background: none; border: 0; padding: 14px 0; cursor: pointer; font-weight: 500;
+  color: var(--vv-muted); border-bottom: 2px solid transparent; transition: 0.2s;
+}
+.vv-reviews .vv-tab.is-active { color: var(--vv-ink); border-color: var(--vv-ink); }
+.vv-reviews .vv-toolbar { display: flex; justify-content: flex-end; margin: 18px 0; }
+.vv-reviews .vv-sort-label { display: flex; gap: 8px; align-items: center; color: var(--vv-muted); font-size: 14px; }
+.vv-reviews select,
+.vv-reviews input,
+.vv-reviews textarea {
+  font: inherit; border: 1px solid var(--vv-line); border-radius: 10px; padding: 11px 12px;
+  background: #111111; color: var(--vv-ink); width: 100%; box-sizing: border-box;
+}
+.vv-reviews .vv-sort-label select { width: auto; padding: 8px 12px; }
+.vv-reviews .vv-write,
+.vv-reviews .vv-submit {
+  background: var(--vv-accent); color: #FFFFFF; border: 1px solid var(--vv-accent);
+  border-radius: 9px; padding: 13px 26px; cursor: pointer; font-weight: 500; transition: opacity 0.2s;
+}
+.vv-reviews .vv-write:hover,
+.vv-reviews .vv-submit:hover { opacity: 0.88; }
+.vv-reviews .vv-submit { width: 100%; margin-top: 8px; }
+.vv-reviews .vv-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; min-height: 80px; }
+.vv-reviews .vv-card { border: 1px solid var(--vv-line); border-radius: 12px; padding: 22px; background: #111111; }
+.vv-reviews .vv-card-top { display: flex; justify-content: space-between; align-items: center; }
+.vv-reviews .vv-stars { letter-spacing: 2px; font-size: 15px; color: var(--vv-accent); }
+.vv-reviews .vv-badge {
+  font-size: 11px; font-weight: 600; color: var(--vv-verified);
+  background: #dcfce7; padding: 3px 8px; border-radius: 99px;
+}
+.vv-reviews .vv-card h4 { margin: 12px 0 6px; font-size: 17px; color: #EFECEC !important; }
+.vv-reviews .vv-meta,
+.vv-reviews .vv-empty { color: var(--vv-muted); font-size: 13px; }
+.vv-reviews .vv-body { line-height: 1.6; white-space: pre-wrap; margin: 12px 0 0; font-size: 15px; }
+.vv-reviews .vv-photos { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.vv-reviews .vv-photos img {
+  width: 68px; height: 68px; object-fit: cover; border-radius: 8px;
+  border: 1px solid var(--vv-line); cursor: pointer; transition: transform 0.2s;
+}
+.vv-reviews .vv-photos img:hover { transform: scale(1.05); }
+.vv-reviews .vv-dialog,
+.vv-reviews .vv-lightbox { border: 0; border-radius: 16px; padding: 0; max-height: 90vh; }
+.vv-reviews .vv-dialog {
+  width: min(580px, calc(100% - 28px));
+  background: #111111;
+  color: var(--vv-ink);
+  border: 1px solid var(--vv-line);
+}
+.vv-reviews .vv-dialog::backdrop,
+.vv-reviews .vv-lightbox::backdrop { background: rgba(0,0,0,0.75); }
+.vv-reviews .vv-form { position: relative; padding: 28px; display: grid; gap: 14px; }
+.vv-reviews .vv-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.vv-reviews .vv-form h3 { font: 28px Georgia, serif; text-align: center; margin: 4px 0 8px; color: var(--vv-ink); }
+.vv-reviews .vv-form label { display: grid; gap: 6px; color: var(--vv-ink); font-size: 14px; }
+.vv-reviews .vv-hint { color: var(--vv-muted); font-size: 12px; margin-top: -6px; }
+.vv-reviews .vv-close { position: absolute; right: 16px; top: 12px; background: none; border: 0; font-size: 28px; cursor: pointer; line-height: 1; color: var(--vv-ink); }
+.vv-reviews .vv-message { color: #f87171; margin: 0; font-size: 14px; }
+.vv-reviews .vv-message.ok { color: #4ade80; }
+.vv-reviews .vv-lightbox { background: transparent; overflow: visible; }
+.vv-reviews .vv-lightbox img { max-width: 90vw; max-height: 85vh; border-radius: 12px; display: block; width: auto; height: auto; }
+.vv-reviews .vv-lb-close { color: #fff; right: 0; top: -36px; font-size: 32px; }
+.vv-reviews [hidden] { display: none !important; }
+@media(max-width: 768px) {
+  .vv-reviews .vv-overview { grid-template-columns: 1fr; text-align: center; gap: 20px; }
+  .vv-reviews .vv-bars { max-width: 100%; }
+  .vv-reviews .vv-list { grid-template-columns: 1fr; }
+  .vv-reviews .vv-form-row { grid-template-columns: 1fr; }
+}
+{% endstylesheet %}
+
+{% javascript %}
+(function() {
+  function initVibeVastrReviews() {
+    document.querySelectorAll('.vv-reviews').forEach(function(root) {
+      if (root.dataset.initialized) return;
+      root.dataset.initialized = '1';
+
+      var api = (root.dataset.api || '').trim().replace(/\/+$/, '');
+      var productId = root.dataset.productId;
+      var $ = function(s) { return root.querySelector(s); };
+      var productReviews = [];
+      var storeReviews = [];
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+          return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+        });
+      }
+
+      function stars(n) {
+        var num = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+        return '★'.repeat(num) + '☆'.repeat(5 - num);
+      }
+
+      function renderCards(list, items, emptyMsg) {
+        if (!items.length) {
+          list.innerHTML = '<p class="vv-empty">' + esc(emptyMsg) + '</p>';
+          return;
+        }
+        list.innerHTML = items.map(function(r) {
+          var photosHtml = '';
+          if (Array.isArray(r.photos) && r.photos.length) {
+            photosHtml = '<div class="vv-photos">' + r.photos.map(function(url) {
+              var fullUrl = /^https?:\/\//i.test(url) ? url : api + (url.charAt(0) === '/' ? url : '/' + url);
+              return '<img src="' + esc(fullUrl) + '" alt="Customer review photo" width="68" height="68" loading="lazy" data-zoom="' + esc(fullUrl) + '">';
+            }).join('') + '</div>';
+          }
+          var badgeHtml = r.verified ? '<span class="vv-badge">✓ Verified Buyer</span>' : '';
+          var dateStr = (r.createdAt || r.created_at || '').slice(0, 10);
+
+          return '<article class="vv-card">' +
+            '<div class="vv-card-top">' +
+              '<span class="vv-stars">' + stars(r.rating) + '</span>' +
+              badgeHtml +
+            '</div>' +
+            '<h4>' + esc(r.title) + '</h4>' +
+            '<div class="vv-meta">' + esc(r.customerName || r.customer_name || 'Customer') + ' · ' + esc(dateStr) + '</div>' +
+            '<p class="vv-body">' + esc(r.body) + '</p>' +
+            photosHtml +
+          '</article>';
+        }).join('');
+      }
+
+      function updateUI() {
+        var count = productReviews.length;
+        var avg = count ? (productReviews.reduce(function(a, r) {
+          return a + (Number(r.rating) || 0);
+        }, 0) / count).toFixed(1) : '0.0';
+
+        if ($('[data-summary-rating]')) $('[data-summary-rating]').textContent = count ? avg : '—';
+        if ($('[data-summary-stars]')) $('[data-summary-stars]').textContent = stars(avg);
+        if ($('[data-summary-count]')) $('[data-summary-count]').textContent = 'Product reviews (' + count + ')';
+
+        $('[data-big-score]').textContent = avg;
+        $('[data-big-stars]').textContent = stars(avg);
+        $('[data-total-label]').textContent = 'Based on ' + count + (count === 1 ? ' review' : ' reviews');
+
+        [5, 4, 3, 2, 1].forEach(function(star) {
+          var starCount = productReviews.filter(function(r) { return Number(r.rating) === star; }).length;
+          var pct = count ? Math.round((starCount / count) * 100) : 0;
+          var bar = $('[data-bar="' + star + '"]');
+          var barCount = $('[data-bar-count="' + star + '"]');
+          if (bar) bar.style.width = pct + '%';
+          if (barCount) barCount.textContent = starCount;
+        });
+
+        $('[data-product-count]').textContent = count;
+        $('[data-store-count]').textContent = storeReviews.length;
+
+        var sortVal = $('[data-sort]').value;
+        var sortFn = function(arr) {
+          return arr.slice().sort(function(a, b) {
+            if (sortVal === 'highest') return Number(b.rating) - Number(a.rating);
+            if (sortVal === 'lowest') return Number(a.rating) - Number(b.rating);
+            return new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0);
+          });
+        };
+
+        renderCards($('[data-product-list]'), sortFn(productReviews), 'No approved product reviews yet. Be the first to review this product.');
+        renderCards($('[data-store-list]'), sortFn(storeReviews), 'No store reviews yet.');
+      }
+
+      function switchTab(name) {
+        root.querySelectorAll('.vv-tab').forEach(function(b) {
+          var on = b.dataset.tab === name;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+        root.querySelectorAll('.vv-panel').forEach(function(p) {
+          p.hidden = p.dataset.panel !== name;
+        });
+      }
+
+      root.querySelectorAll('.vv-tab').forEach(function(b) {
+        b.addEventListener('click', function() { switchTab(b.dataset.tab); });
+      });
+
+      $('[data-sort]').addEventListener('change', updateUI);
+
+      var summaryBtn = $('.vv-summary');
+      if (summaryBtn) {
+        summaryBtn.addEventListener('click', function() {
+          $('.vv-header').scrollIntoView({ behavior: 'smooth' });
+          switchTab('product');
+        });
+      }
+
+      var lightbox = $('[data-lightbox]');
+      var lbImg = $('[data-lb-img]');
+      root.addEventListener('click', function(e) {
+        var zoomTarget = e.target.closest ? e.target.closest('[data-zoom]') : null;
+        if (zoomTarget && root.contains(zoomTarget)) {
+          lbImg.src = zoomTarget.dataset.zoom;
+          lightbox.showModal();
+        }
+      });
+
+      $('[data-lb-close]').addEventListener('click', function() { lightbox.close(); });
+      lightbox.addEventListener('click', function(e) {
+        if (e.target === lightbox) lightbox.close();
+      });
+
+      var dialog = $('[data-dialog]');
+      var form = $('[data-review-form]');
+      var writeButton = $('[data-write]');
+
+      if (!dialog || !form || !writeButton) {
+        console.error('VibeVastr Reviews: review dialog elements are missing.');
         return;
       }
 
-      document.getElementById('list').innerHTML = reviews.map(r => `
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;">
-            <strong>${r.title} (${r.rating}★)</strong>
-            <span class="badge ${r.status}">${r.status.toUpperCase()}</span>
-          </div>
-          <p style="color:#555;font-size:13px;">By ${r.customerName} (${r.email}) · Product: ${r.productTitle || 'Store Review'}</p>
-          <p>${r.body}</p>
-          <div>${r.photos.map(p => `<img src="${p}">`).join('')}</div>
-          <div style="margin-top:12px;">
-            ${r.status === 'pending' ? `<button class="btn-approve" onclick="upd(${r.id}, {status:'approved'})">Approve</button>` : ''}
-            <button onclick="upd(${r.id}, {verified: ${!r.verified}})">${r.verified ? 'Remove Verified' : 'Mark Verified Buyer'}</button>
-            <button onclick="upd(${r.id}, {type: '${r.type === 'product' ? 'store' : 'product'}'})">Move to ${r.type === 'product' ? 'Store' : 'Product'} Tab</button>
-            <button class="btn-del" onclick="del(${r.id})">Delete</button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    async function upd(id, body) {
-      await fetch('/api/admin/reviews/' + id, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': pass },
-        body: JSON.stringify(body)
+      writeButton.addEventListener('click', function() {
+        if (!api) {
+          alert('Review system is not configured. Add your deployed backend URL in section settings.');
+          return;
+        }
+        dialog.showModal();
       });
-      loadAdmin();
-    }
 
-    async function del(id) {
-      if (!confirm('Delete this review?')) return;
-      await fetch('/api/admin/reviews/' + id, { method: 'DELETE', headers: { 'x-admin-password': pass } });
-      loadAdmin();
+      $('[data-close]').addEventListener('click', function() { dialog.close(); });
+      dialog.addEventListener('click', function(e) {
+        if (e.target === dialog) dialog.close();
+      });
+
+      form.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        var msg = $('[data-message]');
+        var submitBtn = $('.vv-submit');
+        var files = form.elements.photos.files;
+        msg.className = 'vv-message';
+
+        if (!form.reportValidity()) return;
+
+        if (files.length > 3) {
+          msg.textContent = 'Please select no more than 3 photos.';
+          return;
+        }
+
+        for (var i = 0; i < files.length; i++) {
+          if (!files[i].type.startsWith('image/')) {
+            msg.textContent = 'Please select image files only.';
+            return;
+          }
+          if (files[i].size > 5 * 1024 * 1024) {
+            msg.textContent = 'Each photo must be 5 MB or smaller.';
+            return;
+          }
+        }
+
+        submitBtn.disabled = true;
+        msg.textContent = 'Submitting…';
+
+        var fd = new FormData(form);
+        fd.append('productId', productId);
+        fd.append('productTitle', root.dataset.productTitle);
+        fd.append('productHandle', root.dataset.productHandle);
+
+        try {
+          var res = await fetch(api + '/api/reviews', { method: 'POST', body: fd });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Submission failed');
+          msg.className = 'vv-message ok';
+          msg.textContent = 'Thank you! Your review has been submitted for approval.';
+          form.reset();
+          setTimeout(function() { dialog.close(); msg.textContent = ''; }, 1800);
+        } catch (err) {
+          msg.textContent = err.message || 'Could not submit review. Please try again.';
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+
+      async function loadReviews() {
+        if (!api || !productId) {
+          updateUI();
+          return;
+        }
+        try {
+          var results = await Promise.all([
+            fetch(api + '/api/reviews?productId=' + encodeURIComponent(productId)),
+            fetch(api + '/api/store-reviews')
+          ]);
+          if (results[0].ok) {
+            var d1 = await results[0].json();
+            productReviews = Array.isArray(d1.reviews) ? d1.reviews : [];
+          }
+          if (results[1].ok) {
+            var d2 = await results[1].json();
+            storeReviews = Array.isArray(d2.reviews) ? d2.reviews : [];
+          }
+          updateUI();
+        } catch (e) {
+          console.warn('VibeVastr reviews could not load', e);
+        }
+      }
+
+      updateUI();
+      loadReviews();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initVibeVastrReviews);
+  } else {
+    initVibeVastrReviews();
+  }
+})();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "VibeVastr Reviews",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Reviews heading",
+      "default": "What Our Community Says"
+    },
+    {
+      "type": "text",
+      "id": "api_url",
+      "label": "Review backend URL",
+      "info": "Paste your deployed backend URL (e.g. https://onrender.com)"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_summary",
+      "label": "Show product review summary",
+      "default": true
     }
-  </script>
-</body>
-</html>
+  ],
+  "presets": [
+    {
+      "name": "VibeVastr Reviews"
+    }
+  ]
+}
+{% endschema %}
