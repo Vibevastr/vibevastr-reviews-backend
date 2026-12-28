@@ -7,7 +7,7 @@ const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
-const ADMIN_PASS = process.env.ADMIN_PASSWORD || 'vibevastr123';
+const ADMIN_PASS = process.env.ADMIN_PASSWORD || 'vibe@vastr1234';
 
 app.use(cors());
 app.use(express.json());
